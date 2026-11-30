@@ -9,6 +9,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  actions: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -20,3 +21,10 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
       - run: node check.mjs
+      - name: Restart the backup loop if it stopped
+        if: always()
+        run: |
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/loop.yml/runs?per_page=5" --jq '[.workflow_runs[] | select(.status=="in_progress" or .status=="queued" or .status=="waiting" or .status=="pending")] | length')
+          [ "$n" = "0" ] && gh api -X POST repos/${{ github.repository }}/actions/workflows/loop.yml/dispatches -f ref=main || true
+        env:
+          GH_TOKEN: ${{ github.token }}

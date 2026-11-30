@@ -1,0 +1,37 @@
+# Backup for the 10-minute schedule, which GitHub can delay or skip.
+# One run checks every 10 minutes for about 5.5 hours, then starts the next run.
+# The 10-minute schedule in check.yml restarts this loop if the chain ever breaks.
+name: Island Desk alerts loop
+on:
+  workflow_dispatch:
+concurrency:
+  group: alerts-loop
+  cancel-in-progress: false
+permissions:
+  contents: read
+  id-token: write
+  actions: write
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - name: Check every 10 minutes
+        run: |
+          end=$(( $(date +%s) + 330*60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            start=$(date +%s)
+            timeout 7m node check.mjs || echo "check failed, will retry next round"
+            wait=$(( 600 - ( $(date +%s) - start ) ))
+            [ "$wait" -gt 0 ] && sleep "$wait"
+          done
+      - name: Start the next run
+        if: always()
+        run: gh api -X POST repos/${{ github.repository }}/actions/workflows/loop.yml/dispatches -f ref=main
+        env:
+          GH_TOKEN: ${{ github.token }}
