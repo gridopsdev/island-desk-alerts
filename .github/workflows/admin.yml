@@ -1,0 +1,26 @@
+name: Site watch setup
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: list, set or test
+        default: list
+      ids:
+        description: sign-up IDs for set
+        default: ''
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node admin.mjs
+        env:
+          ACTION: ${{ inputs.action }}
+          IDS: ${{ inputs.ids }}

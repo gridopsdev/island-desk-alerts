@@ -18,4 +18,17 @@ try {
   const t = await r.text();
   console.log(r.status, t.slice(0, 2000));
   if (!r.ok) process.exitCode = 1;
+  // About every 30 minutes, run the site's health check and report which sections are failing.
+  // The site tells the owner's phone if one stays broken for 2 hours, and again when it's fixed.
+  if (new Date().getUTCMinutes() % 30 < 10 || process.env.HEALTH === '1') {
+    try {
+      const hr = await fetch(SITE + 'api/health', { signal: AbortSignal.timeout(90000) });
+      const h = await hr.json(), checks = h.checks || h.results || [];
+      const failing = checks.filter(c => !c.ok).map(c => c.name);
+      const idr2 = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=islanddesk-alerts', { headers: { authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
+      const { value: id2 } = await idr2.json();
+      const w = await fetch(SITE + 'api/push?a=watch', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + id2 }, body: JSON.stringify({ failing }) });
+      console.log('health', checks.length, 'checks, failing:', failing.join(', ') || 'none', '| watch', w.status, (await w.text()).slice(0, 300));
+    } catch (e) { console.log('health check skipped:', e.message); }
+  }
 } finally { await browser.close(); }
