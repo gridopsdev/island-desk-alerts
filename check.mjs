@@ -25,6 +25,10 @@ try {
       const hr = await fetch(SITE + 'api/health', { signal: AbortSignal.timeout(90000) });
       const h = await hr.json(), checks = h.checks || h.results || [];
       const failing = checks.filter(c => !c.ok).map(c => c.name);
+      // The page also checks itself: ER days past a notice must show a dash, Live badges must be on data
+      // from the last day, and the winter driving heading must match its list.
+      const audit = await page.evaluate(() => window.__audit ? window.__audit() : []).catch(e => ['Page self-check failed to run: ' + e.message]);
+      failing.push(...audit);
       const idr2 = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=islanddesk-alerts', { headers: { authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
       const { value: id2 } = await idr2.json();
       const w = await fetch(SITE + 'api/push?a=watch', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + id2 }, body: JSON.stringify({ failing }) });
