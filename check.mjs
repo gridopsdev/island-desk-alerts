@@ -11,7 +11,10 @@ try {
   await page.waitForTimeout(3000);
   const items = await page.evaluate(() => window.__alertItems());
   console.log('items', items.length);
-  const r = await fetch(SITE + 'api/alerts', { method: 'POST', headers: { 'content-type': 'application/json', 'x-alert-key': process.env.ALERT_SECRET || '' }, body: JSON.stringify({ items }) });
+  // GitHub signs a short-lived ID for this run; the site only accepts lists that carry it.
+  const idr = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=islanddesk-alerts', { headers: { authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
+  const { value: id } = await idr.json();
+  const r = await fetch(SITE + 'api/push?a=check', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + id }, body: JSON.stringify({ items }) });
   const t = await r.text();
   console.log(r.status, t.slice(0, 2000));
   if (!r.ok) process.exitCode = 1;

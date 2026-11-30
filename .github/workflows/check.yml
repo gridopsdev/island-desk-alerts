@@ -8,6 +8,7 @@ concurrency:
   cancel-in-progress: false
 permissions:
   contents: read
+  id-token: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -19,5 +20,3 @@ jobs:
           node-version: 22
       - run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
       - run: node check.mjs
-        env:
-          ALERT_SECRET: ${{ secrets.ALERT_SECRET }}
