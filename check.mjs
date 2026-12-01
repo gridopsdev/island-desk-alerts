@@ -5,6 +5,10 @@ const SITE = process.env.SITE || 'https://www.islanddesk.ca/';
 const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 try {
   const ctx = await browser.newContext({ serviceWorkers: 'block', timezoneId: 'America/Halifax', locale: 'en-CA' });
+  // The site's shortest-lived answers (Alert Ready, ER and ferry) are cached for a couple of minutes. Asking once
+  // first makes the server fetch fresh copies, so the page below reads the newest version, not one minutes old.
+  await Promise.allSettled(['api/feed?s=alertready', 'api/status'].map(p => fetch(SITE + p, { signal: AbortSignal.timeout(20000) })));
+  await new Promise(r => setTimeout(r, 15000));
   const page = await ctx.newPage();
   await page.goto(SITE + '?source=alert-check', { waitUntil: 'load', timeout: 60000 });
   await page.waitForFunction(() => window.__alertReady && window.__alertReady(), null, { timeout: 150000 });

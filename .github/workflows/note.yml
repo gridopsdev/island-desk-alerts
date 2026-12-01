@@ -1,0 +1,48 @@
+# Pin a short note at the top of Island Desk's "Help and safety" box, for facts no feed carries
+# (a comfort centre's hours, where to fill water jugs). Run it from the Actions tab or the GitHub app.
+# Leave the text empty to take the note down.
+name: Pin a note on Island Desk
+on:
+  workflow_dispatch:
+    inputs:
+      text:
+        description: What the note says (leave empty to remove the note)
+        default: ''
+      link:
+        description: Optional link for more
+        default: ''
+      hours:
+        description: Hours to keep it up
+        default: '24'
+      area:
+        description: all, cbrm, vic (Victoria County), west (Inverness County) or strait (Richmond and Port Hawkesbury)
+        default: all
+permissions:
+  contents: write
+jobs:
+  note:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the note
+        env:
+          TEXT: ${{ inputs.text }}
+          LINK: ${{ inputs.link }}
+          HOURS: ${{ inputs.hours }}
+          AREA: ${{ inputs.area }}
+        run: |
+          node -e '
+            const t = String(process.env.TEXT || "").trim().slice(0, 280);
+            const h = Math.min(Math.max(+process.env.HOURS || 24, 1), 336);
+            const a = ["all", "cbrm", "vic", "west", "strait"].includes(process.env.AREA) ? process.env.AREA : "all";
+            const l = /^https:\/\//.test(process.env.LINK || "") ? process.env.LINK.slice(0, 400) : "";
+            const n = t ? { text: t, link: l, region: a, at: new Date().toISOString(), until: new Date(Date.now() + h * 3600e3).toISOString() } : {};
+            require("fs").writeFileSync("note.json", JSON.stringify(n, null, 1) + "\n");
+            console.log(JSON.stringify(n));'
+          git config user.name "island-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add note.json
+          git commit -m "Note: ${TEXT:-removed}" || exit 0
+          git push
+        shell: bash
