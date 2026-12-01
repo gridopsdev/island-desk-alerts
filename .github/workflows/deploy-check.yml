@@ -1,0 +1,51 @@
+# Runs the smoke test (smoke.mjs) once after every deploy of Island Desk.
+# Every 10 minutes it reads the front page's fingerprint (ETag), which changes on each deploy.
+# A fingerprint that already passed is skipped; a new one gets the full test, and a failure turns the run red.
+name: Island Desk deploy check
+on:
+  schedule:
+    - cron: '4-59/10 * * * *'
+  workflow_dispatch:
+concurrency:
+  group: deploy-check
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Read the live site's fingerprint
+        id: fp
+        run: |
+          etag=$(curl -sI --max-time 30 https://www.islanddesk.ca/ | tr -d '\r' | awk -F': ' 'tolower($1)=="etag"{print $2}' | tr -dc 'A-Za-z0-9')
+          [ -n "$etag" ] || etag="none-$(date +%s)"
+          echo "etag=$etag" >> "$GITHUB_OUTPUT"
+          echo "Fingerprint: $etag"
+      - name: Skip if this deploy already passed
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: passed.txt
+          key: deploy-passed-${{ steps.fp.outputs.etag }}
+          lookup-only: true
+      - if: steps.seen.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+      - if: steps.seen.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.seen.outputs.cache-hit != 'true'
+        run: npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+      - name: Smoke test the new deploy
+        if: steps.seen.outputs.cache-hit != 'true'
+        run: node smoke.mjs
+      - name: Remember that this deploy passed
+        if: steps.seen.outputs.cache-hit != 'true'
+        run: echo "${{ steps.fp.outputs.etag }}" > passed.txt
+      - if: steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: passed.txt
+          key: deploy-passed-${{ steps.fp.outputs.etag }}
