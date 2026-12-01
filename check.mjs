@@ -29,6 +29,14 @@ try {
       // from the last day, and the winter driving heading must match its list.
       const audit = await page.evaluate(() => window.__audit ? window.__audit() : []).catch(e => ['Page self-check failed to run: ' + e.message]);
       failing.push(...audit);
+      // Then look again at iPhone size with every panel open, so text cut off on a phone gets reported too.
+      try {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await page.evaluate(() => document.querySelectorAll('article.fold').forEach(a => a.classList.add('open')));
+        await page.waitForTimeout(1500);
+        const phone = await page.evaluate(() => (window.__audit ? window.__audit() : []).filter(x => x.startsWith('Text cut off')));
+        for (const x of phone) if (!failing.includes(x)) failing.push(x);
+      } catch (e) { console.log('phone check skipped:', e.message); }
       const idr2 = await fetch(process.env.ACTIONS_ID_TOKEN_REQUEST_URL + '&audience=islanddesk-alerts', { headers: { authorization: 'bearer ' + process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN } });
       const { value: id2 } = await idr2.json();
       const w = await fetch(SITE + 'api/push?a=watch', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + id2 }, body: JSON.stringify({ failing }) });
