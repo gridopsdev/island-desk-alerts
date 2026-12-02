@@ -24,12 +24,20 @@ jobs:
       - name: Check every 10 minutes
         run: |
           end=$(( $(date +%s) + 330*60 ))
+          seen=""
           while [ "$(date +%s)" -lt "$end" ]; do
             start=$(date +%s)
             timeout 7m node check.mjs || echo "check failed, will retry next round"
+            # A new front-page fingerprint means a new deploy: start the deploy check (it skips deploys that already passed).
+            etag=$(curl -sI --max-time 20 https://www.islanddesk.ca/ | tr -d '\r' | awk -F': ' 'tolower($1)=="etag"{print $2}')
+            if [ -n "$etag" ] && [ "$etag" != "$seen" ]; then
+              gh api -X POST repos/${{ github.repository }}/actions/workflows/deploy-check.yml/dispatches -f ref=main && seen="$etag" || echo "could not start the deploy check"
+            fi
             wait=$(( 600 - ( $(date +%s) - start ) ))
             [ "$wait" -gt 0 ] && sleep "$wait"
           done
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Start the next run
         if: always()
         run: gh api -X POST repos/${{ github.repository }}/actions/workflows/loop.yml/dispatches -f ref=main
